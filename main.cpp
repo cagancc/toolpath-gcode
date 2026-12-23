@@ -120,6 +120,27 @@ std::vector<Point> generateDrillPattern(double width,
     return holes;
 }
 
+std::string replaceExtensionToCsv(const std::string& filename) {
+    const std::size_t dot = filename.find_last_of('.');
+    if (dot == std::string::npos) {
+        return filename + ".csv";
+    }
+    return filename.substr(0, dot) + ".csv";
+}
+
+bool writeCSV(const std::vector<Point>& path, const std::string& filename) {
+    std::ofstream out(filename);
+    if (!out.is_open() || path.empty()) {
+        return false;
+    }
+    out << std::fixed << std::setprecision(3);
+    out << "x,y,z\n";
+    for (const auto& p : path) {
+        out << p.x << "," << p.y << "," << p.z << "\n";
+    }
+    return true;
+}
+
 bool writeGCode(const std::vector<Point>& path,
                 double feed_rate,
                 double safe_z,
@@ -194,8 +215,8 @@ int main(int argc, char* argv[]) {
     double depth = 2.0;
     double stepdown = 1.0;
     double feed_rate = 600.0;
-    std::string output = "drill.nc";
-    std::string mode = "drill";
+    std::string output = "zigzag.nc";
+    std::string mode = "zigzag";
 
     if (argc >= 7) {
         width = std::atof(argv[1]);
@@ -238,6 +259,12 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    std::cout << "Tamamlandi! " << path.size() << " nokta -> " << output << "\n";
+    const std::string csv_output = replaceExtensionToCsv(output);
+    if (!writeCSV(path, csv_output)) {
+        std::cerr << "Hata: CSV dosyasi yazilamadi.\n";
+        return 1;
+    }
+
+    std::cout << "Tamamlandi! " << path.size() << " nokta -> " << output << " ve " << csv_output << "\n";
     return 0;
 }
