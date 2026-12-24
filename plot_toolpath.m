@@ -9,7 +9,7 @@ plot(zz.x, zz.y, 'b-', 'LineWidth', 1.2);
 hold on;
 rectangle('Position', [0 0 100 60], 'EdgeColor', 'k', 'LineWidth', 1.4);
 axis equal; grid on;
-xlim([-5 105]); ylim([-5 65]);
+xlim([-5 105]); ylim([-5 65]);  
 xlabel('X (mm)'); ylabel('Y (mm)');
 title('Zigzag Pocket Clearing');
 

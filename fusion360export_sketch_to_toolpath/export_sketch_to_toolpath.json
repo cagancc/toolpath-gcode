@@ -1,0 +1,10 @@
+{
+  "autodeskProduct": "Fusion360",
+  "type": "script",
+  "author": "cagancc",
+  "description": {
+    "": "Reads line endpoints from a Fusion sketch, converts cm to mm, exports CSV, and prints a matching toolpath-gcode CLI command."
+  },
+  "supportedOS": "windows|mac",
+  "editEnabled": true
+}
