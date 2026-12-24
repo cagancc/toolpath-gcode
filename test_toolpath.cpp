@@ -92,6 +92,25 @@ int main() {
     assert(est.estimated_seconds > 10.0);
     ++passed;
 
-    std::cout << "All tests passed! (" << passed << "/8)\n";
+    auto circle = generateCirclePoints(100.0, 60.0, 6.0, 2.0, 1.0, 36);
+    assert(!circle.empty());
+    for (const auto& p : circle) {
+        const double dist = std::hypot(p.x - 50.0, p.y - 30.0);
+        assert(near(dist, 27.0));
+    }
+    ++passed;
+
+    const std::string tmp_arc = "tmp_test_arc.nc";
+    assert(writeCircularArcGCode(100.0, 60.0, 6.0, 2.5, 2.0, 1.0, 600.0, 5.0, tmp_arc));
+    std::string g_arc = readFile(tmp_arc);
+    assert(g_arc.find("G3") != std::string::npos);
+    assert(g_arc.find("G2") != std::string::npos);
+    assert(g_arc.find("I-27.000") != std::string::npos);
+    assert(g_arc.find("J0.000") != std::string::npos);
+    assert(g_arc.find("M30") != std::string::npos);
+    std::remove(tmp_arc.c_str());
+    ++passed;
+
+    std::cout << "All tests passed! (" << passed << "/10)\n";
     return 0;
 }

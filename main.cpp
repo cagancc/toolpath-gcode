@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+const double kPi = 3.14159265358979323846;
+
 struct Point {
     double x;
     double y;
@@ -132,6 +134,32 @@ std::vector<Point> generateDrillPattern(double width,
     holes.push_back({width - margin, height - margin, z});
     holes.push_back({margin, height - margin, z});
     return holes;
+}
+
+std::vector<Point> generateCirclePoints(double width,
+                                        double height,
+                                        double tool_dia,
+                                        double depth,
+                                        double stepdown,
+                                        int segments = 64) {
+    std::vector<Point> path;
+    const double cx = width / 2.0;
+    const double cy = height / 2.0;
+    const double eff_r = std::min(width, height) / 2.0 - tool_dia / 2.0;
+    if (eff_r <= 0.0 || segments < 8) {
+        return path;
+    }
+
+    const auto z_passes = computeZPasses(depth, stepdown);
+    for (double z : z_passes) {
+        for (int i = 0; i <= segments; ++i) {
+            const double angle = (2.0 * kPi * i) / static_cast<double>(segments);
+            path.push_back({cx + eff_r * std::cos(angle),
+                            cy + eff_r * std::sin(angle),
+                            z});
+        }
+    }
+    return path;
 }
 
 TimeEstimate estimateMachiningTime(const std::vector<Point>& path,
@@ -298,6 +326,56 @@ bool writeDrillGCode(const std::vector<Point>& holes,
     return true;
 }
 
+bool writeCircularArcGCode(double width,
+                           double height,
+                           double tool_dia,
+                           double stepover,
+                           double depth,
+                           double stepdown,
+                           double feed_rate,
+                           double safe_z,
+                           const std::string& filename) {
+    const double cx = width / 2.0;
+    const double cy = height / 2.0;
+    const double outer_r = std::min(width, height) / 2.0 - tool_dia / 2.0;
+    const auto z_passes = computeZPasses(depth, stepdown);
+    if (outer_r <= 0.0 || z_passes.empty() || stepover <= 0.0) {
+        return false;
+    }
+
+    std::ofstream out(filename);
+    if (!out.is_open()) {
+        return false;
+    }
+
+    out << std::fixed << std::setprecision(3);
+    out << "G21\n";
+    out << "G90\n";
+    out << "G17\n";
+    out << "M3 S12000\n";
+    out << "G0 Z" << safe_z << "\n";
+
+    for (double z : z_passes) {
+        bool ccw = true;
+        for (double r = outer_r; r > 1e-6; r -= stepover) {
+            out << "G0 X" << (cx + r) << " Y" << cy << "\n";
+            out << "G1 Z" << z << " F" << feed_rate << "\n";
+            out << (ccw ? "G3" : "G2")
+                << " X" << (cx + r)
+                << " Y" << cy
+                << " I" << (-r)
+                << " J0.000"
+                << " Z" << z << "\n";
+            ccw = !ccw;
+        }
+        out << "G0 Z" << safe_z << "\n";
+    }
+
+    out << "M5\n";
+    out << "M30\n";
+    return true;
+}
+
 int main(int argc, char* argv[]) {
     double width = 100.0;
     double height = 60.0;
@@ -340,8 +418,11 @@ int main(int argc, char* argv[]) {
         const double margin = tool_dia;
         path = generateDrillPattern(width, height, margin, depth);
         ok = writeDrillGCode(path, feed_rate, 5.0, output);
+    } else if (mode == "arc") {
+        path = generateCirclePoints(width, height, tool_dia, depth, stepdown);
+        ok = writeCircularArcGCode(width, height, tool_dia, stepover, depth, stepdown, feed_rate, 5.0, output);
     } else {
-        std::cerr << "Error: Invalid mode. Use 'zigzag', 'offset', or 'drill'.\n";
+        std::cerr << "Error: Invalid mode. Use 'zigzag', 'offset', 'drill', or 'arc'.\n";
         return 1;
     }
 
