@@ -1,0 +1,24 @@
+name: C++ Build and Test
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build application
+        run: g++ -std=c++17 -Wall -Wextra main.cpp -o toolpath
+
+      - name: Build tests
+        run: g++ -std=c++17 -Wall -Wextra test_toolpath.cpp -o test_toolpath
+
+      - name: Run unit tests
+        run: ./test_toolpath
