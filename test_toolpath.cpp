@@ -5,6 +5,7 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <vector>
 
 #define main toolpath_app_main
 #include "main.cpp"
@@ -59,7 +60,7 @@ int main() {
     ++passed;
 
     const std::string tmp_zz = "tmp_test_zigzag.nc";
-    assert(writeGCode(zigzag, 600.0, 5.0, tmp_zz));
+    assert(writeGCode(zigzag, 600.0, 5.0, tmp_zz, true));
     std::string g_zz = readFile(tmp_zz);
     assert(g_zz.find("G21") != std::string::npos);
     assert(g_zz.find("G90") != std::string::npos);
@@ -81,6 +82,16 @@ int main() {
     std::remove(tmp_dr.c_str());
     ++passed;
 
-    std::cout << "Tum testler gecti! (" << passed << "/6)\n";
+    assert(g_zz.find("G1 X18.000 Y3.000 Z-1.000 F600.000") != std::string::npos);
+    ++passed;
+
+    std::vector<Point> straight{{0.0, 0.0, -1.0}, {100.0, 0.0, -1.0}};
+    auto est = estimateMachiningTime(straight, 600.0, 5.0, 3000.0);
+    assert(near(est.feed_distance_mm, 106.0));
+    assert(near(est.rapid_distance_mm, 6.0));
+    assert(est.estimated_seconds > 10.0);
+    ++passed;
+
+    std::cout << "All tests passed! (" << passed << "/8)\n";
     return 0;
 }

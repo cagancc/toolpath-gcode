@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
@@ -11,6 +12,19 @@ struct Point {
     double y;
     double z;
 };
+
+struct TimeEstimate {
+    double feed_distance_mm;
+    double rapid_distance_mm;
+    double estimated_seconds;
+};
+
+double distance3D(const Point& a, const Point& b) {
+    const double dx = b.x - a.x;
+    const double dy = b.y - a.y;
+    const double dz = b.z - a.z;
+    return std::sqrt(dx * dx + dy * dy + dz * dz);
+}
 
 std::vector<double> computeZPasses(double depth, double stepdown) {
     std::vector<double> z_passes;
@@ -120,6 +134,47 @@ std::vector<Point> generateDrillPattern(double width,
     return holes;
 }
 
+TimeEstimate estimateMachiningTime(const std::vector<Point>& path,
+                                   double feed_rate,
+                                   double safe_z,
+                                   double rapid_rate = 3000.0) {
+    TimeEstimate est{0.0, 0.0, 0.0};
+    if (path.empty() || feed_rate <= 0.0 || rapid_rate <= 0.0) {
+        return est;
+    }
+
+    Point cursor{0.0, 0.0, safe_z};
+    Point start_xy{path[0].x, path[0].y, safe_z};
+    est.rapid_distance_mm += distance3D(cursor, start_xy);
+    cursor = start_xy;
+
+    Point plunge{path[0].x, path[0].y, path[0].z};
+    est.feed_distance_mm += distance3D(cursor, plunge);
+    cursor = plunge;
+
+    for (std::size_t i = 1; i < path.size(); ++i) {
+        if (std::abs(path[i].z - path[i - 1].z) > 1e-6) {
+            Point up{cursor.x, cursor.y, safe_z};
+            Point next_xy{path[i].x, path[i].y, safe_z};
+            est.rapid_distance_mm += distance3D(cursor, up);
+            est.rapid_distance_mm += distance3D(up, next_xy);
+            est.feed_distance_mm += distance3D(next_xy, path[i]);
+            cursor = path[i];
+        } else {
+            est.feed_distance_mm += distance3D(cursor, path[i]);
+            cursor = path[i];
+        }
+    }
+
+    Point finish_up{cursor.x, cursor.y, safe_z};
+    est.rapid_distance_mm += distance3D(cursor, finish_up);
+
+    const double feed_sec = (est.feed_distance_mm / feed_rate) * 60.0;
+    const double rapid_sec = (est.rapid_distance_mm / rapid_rate) * 60.0;
+    est.estimated_seconds = feed_sec + rapid_sec;
+    return est;
+}
+
 std::string replaceExtensionToCsv(const std::string& filename) {
     const std::size_t dot = filename.find_last_of('.');
     if (dot == std::string::npos) {
@@ -141,10 +196,35 @@ bool writeCSV(const std::vector<Point>& path, const std::string& filename) {
     return true;
 }
 
+bool writeRampEntry(std::ofstream& out,
+                    const Point& start,
+                    const Point& next,
+                    double entry_z,
+                    double feed_rate,
+                    double max_ramp_len = 15.0) {
+    const double dx = next.x - start.x;
+    const double dy = next.y - start.y;
+    const double seg_len = std::sqrt(dx * dx + dy * dy);
+    if (seg_len < 1e-6) {
+        out << "G1 Z" << start.z << " F" << feed_rate << "\n";
+        return false;
+    }
+    const double ramp_len = std::min(max_ramp_len, seg_len);
+    const double ratio = ramp_len / seg_len;
+    const double rx = start.x + dx * ratio;
+    const double ry = start.y + dy * ratio;
+
+    out << "G0 Z" << entry_z << "\n";
+    out << "G1 X" << rx << " Y" << ry << " Z" << start.z << " F" << feed_rate << "\n";
+    out << "G1 X" << start.x << " Y" << start.y << " Z" << start.z << "\n";
+    return true;
+}
+
 bool writeGCode(const std::vector<Point>& path,
                 double feed_rate,
                 double safe_z,
-                const std::string& filename) {
+                const std::string& filename,
+                bool use_ramp = true) {
     std::ofstream out(filename);
     if (!out.is_open() || path.empty()) {
         return false;
@@ -157,13 +237,24 @@ bool writeGCode(const std::vector<Point>& path,
     out << "G0 Z" << safe_z << "\n";
 
     out << "G0 X" << path[0].x << " Y" << path[0].y << "\n";
-    out << "G1 Z" << path[0].z << " F" << feed_rate << "\n";
+    double prev_z = 0.0;
+    if (use_ramp && path.size() > 1 && std::abs(path[1].z - path[0].z) < 1e-6) {
+        writeRampEntry(out, path[0], path[1], prev_z, feed_rate);
+    } else {
+        out << "G1 Z" << path[0].z << " F" << feed_rate << "\n";
+    }
+    prev_z = path[0].z;
 
     for (std::size_t i = 1; i < path.size(); ++i) {
         if (std::abs(path[i].z - path[i - 1].z) > 1e-6) {
             out << "G0 Z" << safe_z << "\n";
             out << "G0 X" << path[i].x << " Y" << path[i].y << "\n";
-            out << "G1 Z" << path[i].z << " F" << feed_rate << "\n";
+            if (use_ramp && i + 1 < path.size() && std::abs(path[i + 1].z - path[i].z) < 1e-6) {
+                writeRampEntry(out, path[i], path[i + 1], prev_z, feed_rate);
+            } else {
+                out << "G1 Z" << path[i].z << " F" << feed_rate << "\n";
+            }
+            prev_z = path[i].z;
         } else {
             out << "G1 X" << path[i].x
                 << " Y" << path[i].y
@@ -241,30 +332,36 @@ int main(int argc, char* argv[]) {
 
     if (mode == "zigzag") {
         path = generateZigzag(width, height, tool_dia, stepover, depth, stepdown);
-        ok = writeGCode(path, feed_rate, 5.0, output);
+        ok = writeGCode(path, feed_rate, 5.0, output, true);
     } else if (mode == "offset") {
         path = generateInwardOffset(width, height, tool_dia, stepover, depth, stepdown);
-        ok = writeGCode(path, feed_rate, 5.0, output);
+        ok = writeGCode(path, feed_rate, 5.0, output, true);
     } else if (mode == "drill") {
         const double margin = tool_dia;
         path = generateDrillPattern(width, height, margin, depth);
         ok = writeDrillGCode(path, feed_rate, 5.0, output);
     } else {
-        std::cerr << "Hata: Gecersiz mod. 'zigzag', 'offset' veya 'drill' kullanin.\n";
+        std::cerr << "Error: Invalid mode. Use 'zigzag', 'offset', or 'drill'.\n";
         return 1;
     }
 
     if (path.empty() || !ok) {
-        std::cerr << "Hata: Gecerli bir takim yolu uretilemedi.\n";
+        std::cerr << "Error: Failed to generate toolpath.\n";
         return 1;
     }
 
     const std::string csv_output = replaceExtensionToCsv(output);
     if (!writeCSV(path, csv_output)) {
-        std::cerr << "Hata: CSV dosyasi yazilamadi.\n";
+        std::cerr << "Error: Failed to write CSV file.\n";
         return 1;
     }
 
-    std::cout << "Tamamlandi! " << path.size() << " nokta -> " << output << " ve " << csv_output << "\n";
+    const auto est = estimateMachiningTime(path, feed_rate, 5.0);
+    std::cout << std::fixed << std::setprecision(2);
+    std::cout << "Done! " << path.size() << " points -> " << output
+              << " and " << csv_output << "\n";
+    std::cout << "Feed distance: " << est.feed_distance_mm
+              << " mm | Rapid distance: " << est.rapid_distance_mm
+              << " mm | Estimated time: " << est.estimated_seconds << " s\n";
     return 0;
 }
