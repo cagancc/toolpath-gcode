@@ -1,10 +1,10 @@
 # toolpath-gcode
 
-[[https://github.com/cagancc/toolpath-gcode/actions/workflows/ci.yml/badge.svg]](https://github.com/cagancc/toolpath-gcode/actions/workflows/ci.yml)
+[[![C++ Build and Test](https://github.com/cagancc/toolpath-gcode/actions/workflows/ci.yml/badge.svg)](https://github.com/cagancc/toolpath-gcode/actions/workflows/ci.yml)](https://github.com/cagancc/toolpath-gcode/actions/workflows/ci.yml)
 
 A lightweight C++17 2D CAM tool that generates toolpaths and standard ISO G-code (`.nc`) for rectangular pocket and circular geometries, estimates machining time, exports coordinates to CSV for MATLAB visualization, and includes a Fusion 360 Python API sketch exporter script.
 
-[toolpath_plot.png]
+![Toolpath Visualization](toolpath_plot.png)
 
 ## What It Does
 
