@@ -2,7 +2,7 @@
 
 [[https://github.com/cagancc/toolpath-gcode/actions/workflows/ci.yml/badge.svg]](https://github.com/cagancc/toolpath-gcode/actions/workflows/ci.yml)
 
-A lightweight **C++17** 2D CAM tool that generates toolpaths and standard **ISO G-code** (`.nc`) for rectangular pocket and circular geometries, estimates machining time, exports coordinates to CSV for **MATLAB** visualization, and includes a **Fusion 360 Python API** sketch exporter script.
+A lightweight C++17 2D CAM tool that generates toolpaths and standard ISO G-code (`.nc`) for rectangular pocket and circular geometries, estimates machining time, exports coordinates to CSV for MATLAB visualization, and includes a Fusion 360 Python API sketch exporter script.
 
 [toolpath_plot.png]
 
@@ -38,7 +38,7 @@ g++ -std=c++17 -Wall -Wextra test_toolpath.cpp -o test_toolpath.exe
 .\test_toolpath.exe
 ```
 
-The test suite contains **10 unit tests**, all passing and run automatically by **GitHub Actions CI** (`.github/workflows/ci.yml`) on every push and pull request:
+The test suite contains 10 unit tests, all passing and run automatically by GitHub Actions CI (`.github/workflows/ci.yml`) on every push and pull request:
 
 1. Multi-pass Z step-down counts and exact final depth
 2. Zigzag pocket tool-radius boundary limits (92 points)
